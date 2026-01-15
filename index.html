@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ポケポケ風バトル - Martin Added</title>
+    <script src="cards.js"></script>
+    <style>
+        :root { --card-w: 85px; --card-h: 118px; --gold: #f1c40f; }
+        
+        body { 
+            margin: 0; 
+            background: #111; 
+            color: white; 
+            font-family: sans-serif; 
+            height: 100vh; 
+            overflow: hidden; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center;
+            user-select: none; 
+        }
+        
+        .board { 
+            width: 100%; 
+            max-width: 500px; 
+            height: 95vh;      
+            max-height: 850px;
+            background: #2c3e50; 
+            display: none; 
+            grid-template-rows: 1fr auto 1fr; 
+            position: relative; 
+            border: 1px solid #444; 
+            border-radius: 16px;
+            box-shadow: 0 0 40px rgba(0,0,0,0.8);
+            overflow: hidden;
+        }
+
+        .section { display: grid; grid-template-columns: 70px 1fr 60px; padding: 5px; position: relative; }
+        .field-center { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; }
+        
+        .bench-row { display: flex; gap: 8px; min-height: var(--card-h); align-items: center; justify-content: center; width: 100%; margin: 5px 0; }
+        
+        .empty-slot {
+            width: var(--card-w);
+            height: var(--card-h);
+            border: 2px dashed rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgba(255, 255, 255, 0.1);
+            font-size: 20px;
+            background: rgba(0,0,0,0.1);
+            transition: 0.2s;
+        }
+        .empty-slot.drag-over { background: rgba(255, 255, 255, 0.2); border-color: white; color: white; }
+
+        .card-slot { width: var(--card-w); height: var(--card-h); display:flex; align-items:center; justify-content:center; position: relative; border-radius: 8px; }
+
+        .active-slot { 
+            margin: 5px 0; 
+            display: flex; 
+            justify-content: center; 
+            width: var(--card-w); 
+            height: var(--card-h); 
+            border: 2px dashed rgba(255,255,255,0.3); 
+            border-radius: 10px; 
+            align-items: center; 
+            position: relative; 
+            background: rgba(0,0,0,0.1);
+        }
+        .active-slot.drag-over { background: rgba(255,255,255,0.2); border-color:white; }
+        
+        .card { width: var(--card-w); height: var(--card-h); background: #333; border-radius: 8px; border: 2px solid #ccc; background-size: cover; background-position: center; position: relative; transition: 0.3s; box-shadow: 0 4px 8px rgba(0,0,0,0.5); flex-shrink: 0; cursor: grab; z-index: 10; }
+        .card:active { cursor: grabbing; }
+        .card.is-pokemon { border: 2px solid var(--gold); }
+        .card.is-trainer { border: 2px solid #95a5a6; background-color: #ecf0f1; }
+        .card.is-ex { border: 2px solid #e74c3c; box-shadow: 0 0 5px #e74c3c; } /* Ex用ハイライト */
+        .card.sick { filter: grayscale(0.8); opacity: 0.8; }
+        .card.selectable { border-color: #00ff00; animation: pulse 1s infinite; cursor: pointer; z-index: 100; box-shadow: 0 0 15px #00ff00; }
+        @keyframes pulse { 0%{transform:scale(1);} 50%{transform:scale(1.05);} 100%{transform:scale(1);} }
+
+        .hp-badge { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,0.8); color: #00ff00; font-size: 10px; font-weight: bold; padding: 1px 5px; border-radius: 10px; border: 1px solid #555; z-index: 12; }
+        .dmg-counter { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); background: #e74c3c; color: white; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: bold; border: 2px solid white; z-index: 15; box-shadow: 0 0 10px black; }
+        
+        .status-badge { position: absolute; top: 4px; left: 4px; font-size: 10px; font-weight: bold; padding: 2px 4px; border-radius: 4px; display: flex; flex-direction: column; gap: 2px; z-index: 12; }
+        .st-burn { color: orange; text-shadow: 1px 1px 0 black; }
+        .st-sleep { color: #3498db; text-shadow: 1px 1px 0 black; }
+        .st-guard { color: gold; border: 1px solid white; text-shadow: 1px 1px 0 black; } /* 防御系 */
+
+        .en-list { position: absolute; bottom: 5px; left: 5px; display: flex; flex-direction: column-reverse; gap: 2px; z-index: 12; }
+        .dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid white; box-shadow: 0 0 3px black; }
+        .dot-Water { background: #3498db; } .dot-Fire { background: #e74c3c; } .dot-Colorless { background: #bdc3c7; } .dot-Dark { background: #2c3e50; border-color: #8e44ad; }
+        
+        .card-name { position: absolute; bottom: 0; width: 100%; font-size: 9px; text-align: center; background: rgba(0,0,0,0.6); color: white; padding: 2px 0; border-radius: 0 0 6px 6px; pointer-events: none; }
+        
+        .hand { grid-column: 1/-1; height: 90px; display: flex; justify-content: center; background: rgba(0,0,0,0.3); padding-top: 5px; overflow-x: auto;}
+        .hand .card { transform: scale(0.85); margin: 0 -5px; }
+
+        .msg-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 90; pointer-events: none; width: 100%; text-align: center; }
+        .msg-text { background: rgba(0,0,0,0.85); border: 2px solid var(--gold); padding: 5px 20px; border-radius: 20px; display: inline-block; font-weight: bold; font-size: 14px; pointer-events: auto; }
+        .btn { padding: 8px 16px; border-radius: 20px; border: none; font-weight: bold; cursor: pointer; color: white; margin: 3px; font-size: 12px; transition: 0.2s; }
+        .btn:active { transform: scale(0.95); }
+        .info-panel { font-size:10px; background:#444; padding:2px 5px; border-radius:4px; cursor: pointer; border: 1px solid #666; margin-bottom: 2px; text-align: center; }
+        .info-panel:hover { background: #555; }
+
+        /* ポイント表示エリア */
+        .pts-box { font-size:12px; text-align:center; color:var(--gold); border: 1px solid #555; border-radius: 8px; padding: 5px 0; background: rgba(0,0,0,0.3); }
+        .pts-num { font-size:20px; font-weight: bold; color: white; }
+
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 1000; display: none; flex-direction: column; align-items: center; justify-content: center; }
+        
+        #deck-select-screen { display: flex; z-index: 2000; background: #222; }
+        .deck-btn { width: 280px; padding: 20px; margin: 10px; border-radius: 10px; color: white; font-weight: bold; font-size: 16px; cursor: pointer; text-align: left; border: 2px solid rgba(255,255,255,0.2); transition: 0.2s; }
+        .deck-btn:hover { background: #444; }
+
+        .z-card { width: 240px; height: 330px; border-radius: 12px; border: 4px solid var(--gold); background-size: cover; background-position: center; margin-bottom: 15px; box-shadow: 0 0 30px var(--gold); position: relative; }
+        .z-info { background: white; color: #333; padding: 15px; border-radius: 10px; width: 250px; text-align: center; font-size: 13px; margin-bottom: 15px; line-height: 1.5; }
+
+        #en-gen { width:40px; height:40px; border-radius:50%; background:#222; display:flex; align-items:center; justify-content:center; font-size:10px; border:2px solid #555; cursor:grab; z-index: 50; }
+        
+        .coin-scene { width: 120px; height: 120px; perspective: 1000px; display: none; }
+        .coin { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 2s cubic-bezier(0.1, 0.8, 0.3, 1); }
+        .face { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 30px; backface-visibility: hidden; border: 6px solid gold; color: white; font-weight: bold; text-shadow: 1px 1px 2px black; }
+        .head { background: linear-gradient(135deg, #f1c40f, #e67e22); }
+        .tail { background: linear-gradient(135deg, #bdc3c7, #7f8c8d); transform: rotateY(180deg); }
+
+        .shaking { animation: shake 0.5s; }
+        @keyframes shake { 0% { transform: translate(1px, 1px) rotate(0deg); } 10% { transform: translate(-1px, -2px) rotate(-1deg); } 20% { transform: translate(-3px, 0px) rotate(1deg); } 30% { transform: translate(3px, 2px) rotate(0deg); } 40% { transform: translate(1px, -1px) rotate(1deg); } 50% { transform: translate(-1px, 2px) rotate(-1deg); } 60% { transform: translate(-3px, 1px) rotate(0deg); } 70% { transform: translate(3px, 1px) rotate(-1deg); } 80% { transform: translate(-1px, -1px) rotate(1deg); } 90% { transform: translate(1px, 2px) rotate(0deg); } 100% { transform: translate(1px, -2px) rotate(-1deg); } }
+
+        #search-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 90%; max-height: 70vh; overflow-y: auto; padding: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="overlay" id="deck-select-screen">
+    <h2 style="color:white; margin-bottom:30px;">デッキを選択してください</h2>
+    <div id="deck-list"></div>
+</div>
+
+<div class="board" id="board">
+    <div class="msg-box"><div class="msg-text" id="msg">セットアップ: カードをタップ</div></div>
+
+    <div class="section">
+        <div style="display:flex; flex-direction:column; align-items:center; justify-content:center;">
+            <div class="info-panel" style="cursor:default;">Hand: <span id="opp-hand-cnt">0</span></div>
+            <div class="info-panel" onclick="openTrashViewer('opp')">Trash: <span id="opp-trash-cnt">0</span> (見る)</div>
+        </div>
+        <div class="field-center">
+            <div class="bench-row" id="opp-bench"></div>
+            <div class="active-slot" id="opp-active"></div>
+        </div>
+        <div class="pts-box">Enemy<br><span id="opp-pts" class="pts-num">0</span> / 3</div>
+    </div>
+
+    <div class="section" style="border-top:1px solid #444">
+        <div class="pts-box">You<br><span id="my-pts" class="pts-num">0</span> / 3</div>
+        <div class="field-center">
+            <div class="active-slot" id="my-active" ondragover="allowDrop(event)" ondrop="handleDrop(event, 'active')"></div>
+            <div class="bench-row" id="my-bench"></div>
+        </div>
+        
+        <div style="display:flex; flex-direction:column; align-items:center; gap:5px;">
+            <div class="info-panel">Deck: <span id="deck-cnt">20</span></div>
+            <div class="info-panel" onclick="openTrashViewer('mine')">Trash: <span id="trash-cnt">0</span> (見る)</div>
+            <div id="en-gen" draggable="true" ondragstart="dragStartEnergy(event)">Wait</div>
+        </div>
+        
+        <div style="grid-column:1/-1; display:flex; justify-content:center; gap:10px; padding:5px; height: 35px;">
+            <button id="end-btn" class="btn" style="background:#3498db; display:none" onclick="endTurn()">ターン終了</button>
+        </div>
+        <div class="hand" id="my-hand"></div>
+    </div>
+</div>
+
+<div class="overlay" id="zoom-ui">
+    <div class="z-card" id="z-img"></div>
+    <div class="z-info" id="z-txt"></div> 
+    <div id="z-btns" style="display:flex; flex-wrap:wrap; justify-content:center; gap:10px;"></div>
+    <button class="btn" style="margin-top:15px; background:#555" onclick="closeZoom()">閉じる</button>
+</div>
+
+<div class="overlay" id="coin-ui" style="z-index:2000;">
+    <div class="coin-scene" id="coin-scene">
+        <div class="coin" id="coin-obj">
+            <div class="face head">表</div>
+            <div class="face tail">裏</div>
+        </div>
+    </div>
+    <div id="coin-res" style="font-size:30px; margin-top:30px; font-weight:bold; color:var(--gold);"></div>
+</div>
+
+<div class="overlay" id="search-ui" style="z-index:2100;">
+    <h3 style="color:white" id="search-title">カードを選択してください</h3>
+    <div id="search-list"></div>
+    <button class="btn" style="margin-top:10px; background:#555" onclick="cancelSearch()">キャンセル</button>
+</div>
+
+<script>
+// --- 変数定義 ---
+let state = "SETUP", isTurn = false, myPts = 0, oppPts = 0, turnCount = 0;
+let myActive = null, myBench = [], myHand = [], myDeck = [], myTrash = [];
+let opp = { active: null, bench: [], hand: [], deck: [], trash: [], energyType: "Colorless" };
+let energyType = null, allowedEnergies = ["Colorless"];
+let tempDamageBuff = 0; 
+let pendingAction = null; 
+
+// MartinMasashi追加機能用変数
+let amIFirst = true; // 先攻後攻フラグ
+let tempVsExBuff = 0; // Cablesの効果
+
+// --- 初期化 & デッキ作成 ---
+function init() {
+    if(!window.cardsDatabase || !window.decks) { alert("cards.js not found"); return; }
+    const list = document.getElementById('deck-list');
+    
+    window.decks.forEach((deck, idx) => {
+        const btn = document.createElement('div');
+        btn.className = 'deck-btn';
+        btn.style.background = `linear-gradient(45deg, ${deck.color || '#555'}, #333)`;
+        btn.innerHTML = `${deck.name}<br><span style="font-size:12px; font-weight:normal;">カード: ${deck.cardIds.length}枚 / エネ: ${deck.energies.join(", ")}</span>`;
+        btn.onclick = () => startGame(idx);
+        list.appendChild(btn);
+    });
+}
+
+function createDeckFromData(deckData) {
+    const db = window.cardsDatabase;
+    let deck = [];
+    deckData.cardIds.forEach(id => {
+        const original = db.find(c => c.id === id);
+        if(original) {
+            deck.push({ 
+                ...original, energies:[], damage:0, 
+                // 新規状態異常用パラメータ追加
+                status: { burn: false, sleep: false, immune: false, defenseGamble: false },
+                attackUseCount: 0, // 自爆技カウンター
+                usedAbility:false, playedThisTurn:false, uid:Math.random() 
+            });
+        }
+    });
+    return deck;
+}
+
+function setupPlayer(isPlayer, deckData) {
+    let deck = createDeckFromData(deckData);
+    let hand = [];
+    let hasBasic = false;
+    const deckHasBasic = deck.some(c => c.category === 'Pokemon' && (c.stage === 'Basic' || !c.stage));
+    
+    while (!hasBasic && deckHasBasic) {
+        deck.sort(() => Math.random() - 0.5); 
+        hand = deck.splice(0, 5); 
+        hasBasic = hand.some(c => c.category === 'Pokemon' && (c.stage === 'Basic' || !c.stage));
+        if (!hasBasic) { deck = deck.concat(hand); hand = []; }
+    }
+    if(!hasBasic) hand = deck.splice(0, 5);
+    return { deck, hand };
+}
+
+function startGame(myDeckIdx) {
+    // 先攻後攻のランダム決定
+    amIFirst = Math.random() < 0.5;
+    alert(amIFirst ? "あなたは【先攻】です" : "あなたは【後攻】です");
+
+    const myDeckData = window.decks[myDeckIdx];
+    allowedEnergies = myDeckData.energies || ["Water", "Colorless"];
+    
+    const pSetup = setupPlayer(true, myDeckData);
+    myDeck = pSetup.deck; myHand = pSetup.hand;
+    myBench = []; myTrash = [];
+
+    let oppDeckIdx = Math.floor(Math.random() * window.decks.length);
+    const oppDeckData = window.decks[oppDeckIdx];
+    opp.energyType = (oppDeckData.energies && oppDeckData.energies.length > 0) ? oppDeckData.energies[0] : "Colorless";
+    
+    const oSetup = setupPlayer(false, oppDeckData);
+    opp.deck = oSetup.deck; opp.hand = oSetup.hand;
+    opp.bench = []; opp.trash = [];
+    
+    const basicIdx = opp.hand.findIndex(c => c.category === 'Pokemon' && (c.stage === 'Basic' || !c.stage));
+    if(basicIdx > -1) opp.active = opp.hand.splice(basicIdx, 1)[0];
+    else opp.active = opp.deck[0]; 
+
+    document.getElementById('deck-select-screen').style.display = 'none';
+    document.getElementById('board').style.display = 'grid';
+    render();
+}
+
+// --- 描画 (枠固定・ボタン修正) ---
+function render() {
+    const hDiv = document.getElementById('my-hand'); hDiv.innerHTML = "";
+    myHand.forEach((c, i) => {
+        const div = createEl(c);
+        if (state === "SELECT_DISCARD") {
+            div.classList.add("selectable"); div.onclick = () => handleDiscardSelect(i);
+        } else {
+            div.onclick = () => openZoom(c, 'hand', i);
+            div.draggable = true; div.ondragstart = (e) => dragStartHand(e, i);
+        }
+        hDiv.appendChild(div);
+    });
+
+    const bDiv = document.getElementById('my-bench'); bDiv.innerHTML = "";
+    for(let i=0; i<3; i++) {
+        if (myBench[i]) {
+            const slot = document.createElement('div'); slot.className = "card-slot";
+            slot.ondragover = allowDrop; slot.ondrop = (e) => handleDrop(e, 'bench', i);
+            const div = createEl(myBench[i]);
+            if(state === "RETREAT_SELECT" || state === "SELECT_NEW_ACTIVE" || state === "SELECT_TARGET_POKEMON") {
+                div.classList.add('selectable'); div.onclick = () => handleBoardSelect('bench', i);
+            } else { div.onclick = () => openZoom(myBench[i], 'bench', i); }
+            slot.appendChild(div); bDiv.appendChild(slot);
+        } else {
+            const slot = document.createElement('div'); slot.className = "empty-slot"; slot.innerText = "+";
+            slot.ondragover = allowDrop; slot.ondrop = (e) => handleDrop(e, 'bench', i);
+            slot.ondragenter = (e) => slot.classList.add('drag-over');
+            slot.ondragleave = (e) => slot.classList.remove('drag-over');
+            bDiv.appendChild(slot);
+        }
+    }
+
+    const ma = document.getElementById('my-active'); ma.innerHTML = "";
+    if(myActive) { 
+        const c = createEl(myActive); 
+        if(state === "SELECT_TARGET_POKEMON") {
+            c.classList.add('selectable'); c.onclick = () => handleBoardSelect('active', 0);
+        } else { c.onclick = () => openZoom(myActive, 'active'); }
+        ma.appendChild(c); 
+    } else if (state === "SELECT_NEW_ACTIVE") {
+        ma.innerHTML = "<div style='font-size:12px; color:gray'>Select Bench</div>";
+    }
+
+    const obDiv = document.getElementById('opp-bench'); obDiv.innerHTML = "";
+    for(let i=0; i<3; i++) {
+        if(opp.bench[i]) {
+            const slot = document.createElement('div'); slot.className = "card-slot";
+            const div = createEl(opp.bench[i]);
+            div.onclick = () => openZoom(opp.bench[i], 'opp', null); 
+            slot.appendChild(div); obDiv.appendChild(slot);
+        } else {
+            const slot = document.createElement('div'); slot.className = "empty-slot"; obDiv.appendChild(slot);
+        }
+    }
+
+    const oa = document.getElementById('opp-active'); oa.innerHTML = "";
+    if(opp.active) {
+        const div = createEl(opp.active);
+        div.onclick = () => openZoom(opp.active, 'opp', null);
+        oa.appendChild(div);
+    }
+    
+    document.getElementById('opp-hand-cnt').innerText = opp.hand.length;
+    document.getElementById('opp-trash-cnt').innerText = opp.trash.length;
+    document.getElementById('deck-cnt').innerText = myDeck.length;
+    document.getElementById('trash-cnt').innerText = myTrash.length;
+    
+    document.getElementById('my-pts').innerText = myPts;
+    document.getElementById('opp-pts').innerText = oppPts;
+
+    const endBtn = document.getElementById('end-btn');
+    if (state === "BATTLE" && isTurn) endBtn.style.display = "block";
+    else endBtn.style.display = "none";
+}
+
+function createEl(c) {
+    const isPkmn = c.category === 'Pokemon';
+    const d = document.createElement('div');
+    d.className = `card ${isPkmn ? 'is-pokemon' : 'is-trainer'}`;
+    // Exタグがあれば赤枠
+    if(c.tags && c.tags.includes('ex')) d.classList.add('is-ex');
+    if(c.playedThisTurn && c.category === 'Pokemon') d.classList.add('sick'); 
+    if(c.image) d.style.backgroundImage = `url(${c.image})`;
+    
+    if(isPkmn) {
+        const maxHp = c.hp + (c.maxHpBuff || 0); // バフ対応
+        d.innerHTML = `<div class="hp-badge">HP ${maxHp - c.damage} / ${maxHp}</div>`;
+        if(c.damage > 0) d.innerHTML += `<div class="dmg-counter">${c.damage}</div>`;
+        const enBox = document.createElement('div'); enBox.className = "en-list";
+        c.energies.forEach(t => enBox.innerHTML += `<div class="dot dot-${t}"></div>`);
+        d.appendChild(enBox);
+        const stBox = document.createElement('div'); stBox.className = "status-badge";
+        if(c.status) {
+            if(c.status.burn) stBox.innerHTML += `<span class="st-burn">やけど</span>`;
+            if(c.status.sleep) stBox.innerHTML += `<span class="st-sleep">ねむり</span>`;
+            if(c.status.immune) stBox.innerHTML += `<span class="st-guard">無敵</span>`;
+            if(c.status.defenseGamble) stBox.innerHTML += `<span class="st-guard">防</span>`;
+        }
+        d.appendChild(stBox);
+    } else {
+        d.innerHTML += `<div class="card-name">${c.name}</div>`;
+    }
+    return d;
+}
+
+// --- ドラッグ＆ドロップ ---
+function dragStartHand(e, index) {
+    if(!isTurn && state !== "SETUP") { e.preventDefault(); return; }
+    e.dataTransfer.setData("type", "hand_card");
+    e.dataTransfer.setData("index", index);
+}
+function dragStartEnergy(e) {
+    if(!isTurn || !energyType) { e.preventDefault(); return; }
+    e.dataTransfer.setData("type", "energy");
+    e.dataTransfer.setData("energyValue", energyType);
+}
+function allowDrop(e) { e.preventDefault(); }
+function handleDrop(e, targetLoc, targetIdx = null) {
+    e.preventDefault();
+    e.target.closest('.card-slot, .empty-slot, .active-slot')?.classList.remove('drag-over');
+
+    const type = e.dataTransfer.getData("type");
+    let targetCard = null;
+    let isTargetEmpty = false;
+
+    if (targetLoc === 'active') targetCard = myActive;
+    else if (targetLoc === 'bench') {
+        targetCard = myBench[targetIdx];
+        if (!targetCard) isTargetEmpty = true;
+    }
+
+    if (type === "energy") {
+        if (!targetCard) return; 
+        const enVal = e.dataTransfer.getData("energyValue");
+        if(enVal) {
+            targetCard.energies.push(enVal);
+            energyType = null; 
+            const el = document.getElementById('en-gen'); 
+            el.innerText = "Wait"; el.style.background = "#222"; el.draggable = false; 
+            render();
+        }
+    } else if (type === "hand_card") {
+        const handIdx = parseInt(e.dataTransfer.getData("index"));
+        const handCard = myHand[handIdx];
+
+        if (targetLoc === 'bench' && isTargetEmpty) {
+             if(handCard.category === 'Pokemon' && (handCard.stage === 'Basic' || !handCard.stage)) {
+                if(myBench.length < 3) {
+                    const card = myHand.splice(handIdx,1)[0];
+                    card.playedThisTurn = true;
+                    myBench.push(card);
+                    render();
+                }
+             }
+             return;
+        }
+        if (targetCard && handCard.category === 'Pokemon' && handCard.preEvolve) {
+            if (targetCard.name === handCard.preEvolve) {
+                if (targetCard.playedThisTurn && turnCount > 1) {
+                    alert("出したばかりのポケモンは進化できません");
+                    return;
+                }
+                evolvePokemon(handIdx, targetLoc, targetIdx);
+            } else { alert("進化元が違います"); }
+        }
+    }
+}
+function evolvePokemon(handIdx, targetLoc, benchIdx) {
+    const evo = myHand[handIdx];
+    let target = (targetLoc === 'active') ? myActive : myBench[benchIdx];
+    
+    // 進化反映
+    target.name = evo.name; target.image = evo.image;
+    target.attack = evo.attack; target.weakness = evo.weakness;
+    target.retreatCost = evo.retreatCost; target.stage = evo.stage;
+    target.ability = evo.ability || null; target.preEvolve = evo.preEvolve;
+    target.tags = evo.tags || [];
+    target.hp = evo.hp; // HP更新
+    target.playedThisTurn = true;
+    if(target.status) { target.status.burn = false; target.status.sleep = false; }
+
+    // 特性: Mantin (先攻ならHP+50)
+    if(target.ability && target.ability.effect === 'hp_buff_if_first') {
+        if(amIFirst) {
+            target.maxHpBuff = 50; 
+            alert("特性発動：最大HP+50！");
+        }
+    }
+
+    myHand.splice(handIdx, 1);
+    render();
+    alert(`${evo.name}に進化しました！`);
+}
+
+// --- ズームとアクション ---
+function openZoom(c, loc, idx) {
+    if(state !== "SETUP" && state !== "BATTLE" && state !== "TRASH_VIEW") return; 
+    const ui = document.getElementById('zoom-ui');
+    const btns = document.getElementById('z-btns');
+    const txtBox = document.getElementById('z-txt');
+    if(c.image) document.getElementById('z-img').style.backgroundImage = `url(${c.image})`;
+    
+    if(state === "TRASH_VIEW") {
+        txtBox.innerHTML = `<b>${c.name}</b><br>トラッシュのカード`;
+        btns.innerHTML = "";
+        ui.style.display = "flex";
+        return;
+    }
+
+    let info = `<b>${c.name}</b>`;
+    if(c.category === 'Pokemon') {
+        const maxHp = c.hp + (c.maxHpBuff || 0);
+        info += ` <span style="font-size:11px">(${c.stage || 'Basic'}) HP${maxHp}</span><br>`;
+        if(c.ability) info += `<span style="color:cyan">【特性】${c.ability.name}</span><br>${c.ability.description}<br>`;
+        info += `技: ${c.attack.name} (${c.attack.damage})<br>`;
+        
+        // 逃げエネ計算 (渡辺雅史Exの特性: 相手が後攻なら逃げエネ+2)
+        // 自分がActive/Benchにいるとき、相手がMasashiExなら増える
+        let rCost = c.retreatCost;
+        if(loc === 'active' || loc === 'bench') {
+            if(opp.active && opp.active.ability && opp.active.ability.effect === 'opp_retreat_tax_if_second') {
+                if(amIFirst) rCost += 2; // 自分先攻＝相手後攻なのでコスト増
+            }
+        }
+        
+        info += `<span style="color:#e74c3c">弱点: ${c.weakness || 'なし'} +20</span><br>エネ: ${Object.values(c.attack.cost || {}).reduce((a,b)=>a+b,0)} / にげる: ${rCost}`;
+    } else { info += `<br><span style="font-size:11px">${c.description}</span>`; }
+    
+    txtBox.innerHTML = info;
+    btns.innerHTML = ""; 
+
+    if(loc === 'opp') { ui.style.display = "flex"; return; }
+    const addBtn = (txt, fn, color="#3498db") => {
+        const b = document.createElement('button'); b.className = "btn"; b.innerText = txt; b.style.background = color;
+        b.onclick = () => { fn(); closeZoom(); }; btns.appendChild(b);
+    };
+
+    if (state === "SETUP" && loc === 'hand' && c.category === 'Pokemon' && (c.stage === 'Basic' || !c.stage)) {
+        addBtn(myActive ? "ベンチに出す" : "バトル場に出す", () => {
+            const card = myHand.splice(idx,1)[0];
+            card.playedThisTurn = true;
+            if(!myActive) { myActive = card; checkSetup(); }
+            else if(myBench.length < 3) myBench.push(card);
+            render();
+        });
+    } 
+    else if (isTurn && state === "BATTLE") {
+        if (loc === 'hand') {
+            if(c.category === 'Pokemon' && (c.stage === 'Basic' || !c.stage) && myBench.length < 3) {
+                addBtn("ベンチに出す", () => { 
+                    const card = myHand.splice(idx,1)[0]; card.playedThisTurn = true; myBench.push(card); render(); 
+                });
+            }
+            else if(c.category !== 'Pokemon') addBtn("使う", () => useTrainer(c, idx));
+        } 
+        else if (loc === 'active' || loc === 'bench') {
+            if(loc === 'active') {
+                if(c.status && c.status.sleep) {
+                    btns.innerHTML += "<span style='color:cyan'>ねむりで行動不能</span>";
+                } else {
+                    const cost = Object.values(c.attack.cost || {}).reduce((a,b)=>a+b, 0);
+                    if(c.energies.length >= cost) addBtn("攻撃する", () => attack(), "#e74c3c");
+                    
+                    // 逃げる
+                    let rCost = c.retreatCost;
+                    if(opp.active && opp.active.ability && opp.active.ability.effect === 'opp_retreat_tax_if_second' && amIFirst) rCost += 2;
+                    
+                    if(myBench.length > 0 && c.energies.length >= rCost) addBtn("にげる", () => prepareRetreat(rCost), "#f39c12");
+                }
+            }
+            if(c.ability && !c.usedAbility) addBtn("特性を使う", () => useAbility(c), "#9b59b6");
+        }
+    }
+    ui.style.display = "flex";
+}
+function closeZoom() { document.getElementById('zoom-ui').style.display = "none"; }
+
+function checkSetup() { if(myActive) document.getElementById('msg').innerHTML = `<button class="btn" style="background:green" onclick="startBattle()">バトル開始</button>`; }
+function startBattle() { state = "BATTLE"; turnCount = 0; document.getElementById('end-btn').style.display = "block"; turnStart(); }
+
+async function turnStart() {
+    isTurn = true; turnCount++;
+    tempDamageBuff = 0; tempVsExBuff = 0;
+    if(myActive) { 
+        myActive.usedAbility = false; myActive.playedThisTurn = false; 
+        if(myActive.status.immune) myActive.status.immune = false; // 無敵解除
+    }
+    myBench.forEach(b => { b.usedAbility = false; b.playedThisTurn = false; });
+    
+    document.getElementById('msg').innerText = `あなたのターン (${turnCount}ターン目)`;
+    if(myDeck.length) myHand.push(myDeck.pop());
+
+    // 状態異常チェック
+    if(myActive) {
+        if(myActive.status.burn) {
+            myActive.damage += 20;
+            alert(`${myActive.name}は『やけど』で20ダメージ！`);
+            if(await checkKnockOut(myActive, true)) return;
+        }
+        if(myActive.status.sleep) {
+            alert("ねむりチェック：コインを投げます");
+            if(await tossCoin()) {
+                myActive.status.sleep = false;
+                alert("目が覚めました！");
+            } else {
+                alert("ぐっすり眠っています... (行動不能)");
+                render();
+                endTurn(); // 強制終了
+                return;
+            }
+        }
+    }
+
+    spawnEnergy();
+    render();
+}
+
+// --- 勝利条件 ---
+async function checkKnockOut(pokemon, isMine) {
+    const maxHp = pokemon.hp + (pokemon.maxHpBuff || 0);
+    if(pokemon.damage < maxHp) return false;
+
+    alert(`${pokemon.name}はきぜつしました！`);
+    
+    // ポイント計算 (Exなら2点)
+    let pts = 1;
+    if(pokemon.tags && pokemon.tags.includes('ex')) pts = 2;
+
+    if (!isMine) { // 相手が気絶
+        myPts += pts; opp.trash.push(pokemon);
+        if(opp.active === pokemon) opp.active = null;
+        else { const idx = opp.bench.indexOf(pokemon); if(idx > -1) opp.bench.splice(idx, 1); }
+        
+        if(myPts >= 3) { render(); alert("You Win!"); location.reload(); return true; }
+
+        if(!opp.active) {
+            if(opp.bench.length > 0) { opp.active = opp.bench.shift(); render(); }
+            else { alert("相手のベンチがいません。You Win!"); location.reload(); return true; }
+        }
+    } else { // 自分が気絶
+        oppPts += pts; myTrash.push(pokemon); 
+        if(myActive === pokemon) myActive = null;
+        else { const idx = myBench.indexOf(pokemon); if(idx > -1) myBench.splice(idx, 1); }
+
+        if(oppPts >= 3) { render(); alert("You Lose"); location.reload(); return true; }
+        
+        if(!myActive) {
+            if(myBench.length > 0) {
+                state = "SELECT_NEW_ACTIVE"; document.getElementById('msg').innerText = "次に出すポケモンを選んでください"; render();
+            } else { alert("ベンチなし... You Lose"); location.reload(); }
+        }
+        return true;
+    }
+    render(); return false;
+}
+
+function handleBoardSelect(loc, idx) {
+    if(state === "RETREAT_SELECT" && loc === 'bench') executeRetreat(idx);
+    else if(state === "SELECT_NEW_ACTIVE" && loc === 'bench') {
+        myActive = myBench[idx]; myBench.splice(idx, 1);
+        alert(`${myActive.name}がバトル場に出ました！`);
+        state = "BATTLE"; turnStart();
+    }
+    else if(state === "SELECT_TARGET_POKEMON") {
+        const target = (loc === 'active') ? myActive : myBench[idx];
+        if(pendingAction && pendingAction.callback) pendingAction.callback(target);
+        if(pendingAction) pendingAction = null;
+    }
+}
+function handleDiscardSelect(idx) {
+    if(state === "SELECT_DISCARD" && pendingAction) {
+        const card = myHand.splice(idx, 1)[0];
+        myTrash.push(card); 
+        if (pendingAction.callback) pendingAction.callback();
+        render();
+    }
+}
+
+function openTrashViewer(target) {
+    const ui = document.getElementById('search-ui');
+    const list = document.getElementById('search-list');
+    const isMine = (target === 'mine');
+    const targetName = isMine ? "自分" : "相手";
+    const sourceList = isMine ? myTrash : opp.trash;
+    document.getElementById('search-title').innerText = `${targetName}のトラッシュ (閉じるにはキャンセル)`;
+    ui.style.display = 'flex'; list.innerHTML = "";
+    const oldState = state; state = "TRASH_VIEW"; 
+    if(sourceList.length === 0) list.innerHTML = "<div style='padding:20px'>カードがありません</div>";
+    sourceList.forEach(c => {
+        const div = createEl(c); div.className = "card search-card";
+        div.onclick = () => openZoom(c, 'trash', null);
+        list.appendChild(div);
+    });
+    const btn = ui.querySelector('button');
+    btn.onclick = () => { ui.style.display = 'none'; state = oldState; };
+}
+
+function cancelSearch() {
+    document.getElementById('search-ui').style.display='none';
+    if(state === 'SELECT_DISCARD' || state === 'SELECT_TARGET_POKEMON') {
+        state = 'BATTLE';
+        document.getElementById('msg').innerText = "キャンセルしました";
+        pendingAction = null;
+        render();
+    }
+}
+
+function spawnEnergy() {
+    // 簡易実装: ランダム生成
+    if(allowedEnergies.length > 0) energyType = allowedEnergies[Math.floor(Math.random() * allowedEnergies.length)];
+    else energyType = "Colorless";
+    const el = document.getElementById('en-gen');
+    el.innerText = energyType[0]; el.style.background = (energyType === 'Water' ? '#3498db' : (energyType === 'Dark' ? '#2c3e50' : '#bdc3c7'));
+    el.draggable = true;
+}
+
+// --- 攻撃処理 ---
+async function attack() {
+    let atk = myActive.attack;
+    
+    // Last Bell 自爆カウンター
+    if(atk.effect === 'doom_counter_3') {
+        myActive.attackUseCount = (myActive.attackUseCount || 0) + 1;
+        alert(`Last Bell使用回数: ${myActive.attackUseCount}/3`);
+    }
+
+    let damage = atk.damage + tempDamageBuff;
+    
+    // Cables (対Ex +20)
+    if(opp.active.tags && opp.active.tags.includes('ex')) damage += tempVsExBuff;
+
+    // 弱点
+    if (opp.active.weakness && opp.active.weakness === myActive.type) damage += 20;
+    // 軽減
+    if(opp.active.ability && opp.active.ability.effect === 'reduce_20') damage -= 20;
+
+    // --- 防御・無効化処理 ---
+    if(opp.active.status.immune) {
+        damage = 0; alert("相手は無敵状態でダメージを受けません！");
+    } 
+    else if (opp.active.status.defenseGamble) { // F@ckoff
+        alert("相手のF@ckoff発動！コインを3回投げます");
+        let heads = 0;
+        if(await tossCoin()) heads++; if(await tossCoin()) heads++; if(await tossCoin()) heads++;
+        if(heads >= 2) {
+            damage = 0; alert(`表${heads}回！ダメージ無効化！`);
+        } else {
+            alert(`表${heads}回... 防御失敗`);
+        }
+    }
+
+    if (damage < 0) damage = 0;
+    opp.active.damage += damage;
+    alert(`${atk.name}！ ${damage}ダメージ！`);
+
+    // --- 追加効果 ---
+    if(atk.effect === 'sleep_discard_2_random') { // Mantin
+        opp.active.status.sleep = true; alert("相手を眠らせました！");
+        // エネ2つ破棄
+        if(myActive.energies.length > 0) myActive.energies.pop(); 
+        if(myActive.energies.length > 0) myActive.energies.pop();
+    }
+    if(atk.effect === 'invincible_coin_1') { // Glases
+        if(await tossCoin()) {
+            myActive.status.immune = true; alert("回避成功！次の番無敵です");
+        } else alert("回避失敗...");
+    }
+    if(atk.effect === 'attach_dark_deck') { // Yangan
+        myActive.energies.push("Dark"); alert("不吉な予兆：悪エネルギーがつきました");
+    }
+    if(atk.effect === 'scale_trash_water') {
+        const waterCount = myTrash.filter(c => c.category === 'Pokemon' && c.type === 'Water').length;
+        opp.active.damage += waterCount * 10;
+        alert(`追加ダメージ: ${waterCount * 10}`);
+    }
+    if(atk.effect === 'self_dmg_20') {
+        myActive.damage += 20; alert("反動で20ダメージ");
+        await checkKnockOut(myActive, true);
+    }
+
+    // Last Bell 自爆
+    if(atk.effect === 'doom_counter_3' && myActive.attackUseCount >= 3) {
+        alert("Last Bellの反動で力尽きました...");
+        myActive.damage = 999;
+        await checkKnockOut(myActive, true);
+    }
+
+    document.getElementById('opp-active').classList.add('shaking');
+    setTimeout(async () => { 
+        document.getElementById('opp-active').classList.remove('shaking'); 
+        if(await checkKnockOut(opp.active, false)) return;
+        endTurn(); 
+    }, 500);
+}
+
+function useAbility(card) {
+    if(card.usedAbility) { alert("このターン既に使っています"); return; }
+    const eff = card.ability.effect;
+    if(eff === "mill_3_buff_30") {
+        card.usedAbility = true;
+        for(let i=0; i<3; i++) { if(myDeck.length) myTrash.push(myDeck.pop()); }
+        tempDamageBuff += 30;
+        alert("山札を3枚トラッシュし、攻撃力+30！");
+        render();
+    } else if(eff === "discard_hand_attach_water") {
+        if(myHand.length === 0) { alert("手札がありません"); return; }
+        card.usedAbility = true;
+        alert("コストとして捨てる手札を選んでください");
+        state = "SELECT_DISCARD"; 
+        pendingAction = {
+            callback: () => {
+                alert("エネルギーをつけるポケモンを選んでください");
+                state = "SELECT_TARGET_POKEMON"; 
+                pendingAction = {
+                    callback: (target) => {
+                        if(!target) return;
+                        target.energies.push("Water");
+                        alert(`${target.name}に水エネルギーをつけました`);
+                        state = "BATTLE"; document.getElementById('msg').innerText = "あなたのターン";
+                        pendingAction = null; render();
+                    }
+                }; render(); 
+            }
+        }; render(); 
+    }
+}
+
+async function useTrainer(c, idx) {
+    const eff = c.effect;
+    let consumed = true;
+
+    if(eff === "discard_1_draw_1") {
+        if(myHand.length <= 1) { alert("捨てるカードがありません"); return; } 
+        alert("捨てるカードを選んでください");
+        state = "SELECT_DISCARD";
+        myHand.splice(idx, 1); myTrash.push(c); 
+        pendingAction = {
+            callback: () => {
+                state = "BATTLE"; pendingAction = null;
+                if(myDeck.length) myHand.push(myDeck.pop());
+                alert("1枚引きました"); render();
+            }
+        }; render(); return;
+    }
+    
+    // --- 新規追加カード ---
+    if(eff === 'heal_masashi_50') { // いくみ
+        if(myActive && (myActive.name.includes('渡辺雅史') || myActive.id === 'masashi')) {
+            heal(myActive, 50); alert("渡辺雅史を回復しました");
+        } else { alert("対象が渡辺雅史ではありません"); return; }
+    }
+    else if(eff === 'buff_vs_ex_20') { // Cables
+        tempVsExBuff += 20; alert("この番、Exへのダメージ+20");
+    }
+    else if(eff === 'apply_defense_gamble') { // F@ckoff
+        if(myActive) { myActive.status.defenseGamble = true; alert("F@ckoffセット：次の被弾時に無効化判定を行います"); }
+    }
+    
+    // --- 既存カード ---
+    else if(eff === "draw_2") { 
+        for(let i=0;i<2;i++) if(myDeck.length) myHand.push(myDeck.pop()); 
+        alert("2枚引きました"); 
+    } else if(eff === "draw_3") { 
+        for(let i=0;i<3;i++) if(myDeck.length) myHand.push(myDeck.pop()); 
+        alert("3枚引きました"); 
+    } else if(eff === "marz_logic") {
+        alert("相手の手札を戻し、サイド枚数分引かせました");
+        opp.hand = [];
+        for(let i=0; i < 3-myPts; i++) if(opp.deck.length) opp.hand.push(opp.deck.pop());
+    } else if(eff === "heal_active_water_40" || eff === "heal_specifi_20") {
+        if(myActive && myActive.damage > 0) {
+            myActive.damage = Math.max(0, myActive.damage - (eff==='heal_active_water_40'?40:20));
+            alert("回復しました");
+        } else alert("回復対象外かHP満タンです");
+    } else if(eff === "search_top_deck") {
+        showSearchUI((s, i) => {
+            myDeck.splice(i, 1); myDeck.push(s); 
+            alert(`${s.name}を山札の一番上に置きました`); 
+            finishTrainerUse(idx, c);
+        }); return;
+    } else if(eff === "devolution_chance") {
+        if(await tossCoin() && await tossCoin()) alert("退化成功！（AIは簡易実装のため影響なし）");
+        else alert("失敗");
+    } else if(eff === "search_basic_random") {
+        const targets = myDeck.filter(k => k.category === 'Pokemon' && (k.stage==='Basic' || !k.stage));
+        if(targets.length > 0) {
+            const t = targets[Math.floor(Math.random()*targets.length)];
+            myDeck.splice(myDeck.indexOf(t), 1); myHand.push(t);
+            alert(`${t.name}を手札に加えました`);
+        } else alert("対象がいません");
+    }
+    
+    if(consumed) finishTrainerUse(idx, c);
+}
+
+function heal(pokemon, amount) { pokemon.damage = Math.max(0, pokemon.damage - amount); }
+
+function finishTrainerUse(idx, card) { 
+    if(myHand.includes(card)) myHand.splice(idx, 1); 
+    myTrash.push(card); render(); 
+}
+
+function prepareRetreat(cost) { 
+    myActive.energies.splice(0, cost);
+    state = "RETREAT_SELECT"; document.getElementById('msg').innerText = "交代するベンチを選択"; render(); 
+}
+async function executeRetreat(benchIdx) { 
+    // 交代時に状態異常や一時バフは解除
+    myActive.status.burn = false; myActive.status.sleep = false; 
+    myActive.status.immune = false; myActive.status.defenseGamble = false;
+    
+    const temp = myActive; myActive = myBench[benchIdx]; myBench[benchIdx] = temp; 
+    state = "BATTLE"; document.getElementById('msg').innerText = `あなたのターン (${turnCount}ターン目)`;
+    render(); alert("交代しました");
+}
+
+function tossCoin() { 
+    return new Promise(resolve => { 
+        const ui = document.getElementById('coin-ui'); const coin = document.getElementById('coin-obj'); 
+        const res = document.getElementById('coin-res'); ui.style.display = "flex"; res.innerText = ""; 
+        const isHead = Math.random() < 0.5; const deg = 1800 + (isHead ? 0 : 180); 
+        coin.style.transform = `rotateY(${deg}deg)`; 
+        setTimeout(() => { 
+            res.innerText = isHead ? "表" : "裏"; 
+            setTimeout(() => { ui.style.display = "none"; coin.style.transform = "rotateY(0deg)"; resolve(isHead); }, 1000); 
+        }, 2000); 
+    }); 
+}
+function showSearchUI(cb) {
+    const ui = document.getElementById('search-ui'); const list = document.getElementById('search-list');
+    document.getElementById('search-title').innerText = "カードを選択してください";
+    ui.style.display = 'flex'; list.innerHTML = "";
+    myDeck.forEach((c, i) => {
+        const div = createEl(c); div.className = "card search-card";
+        div.onclick = () => { ui.style.display = 'none'; cb(c, i); };
+        list.appendChild(div);
+    });
+    ui.querySelector('button').onclick = cancelSearch;
+}
+
+function endTurn() { 
+    isTurn = false; document.getElementById('msg').innerText = "相手のターン..."; 
+    render(); 
+    setTimeout(aiTurn, 1000);
+}
+
+// --- AI Logic ---
+async function aiTurn() {
+    if(opp.active.status.burn) {
+        opp.active.damage += 20;
+        alert(`相手の${opp.active.name}はやけどで20ダメージ`);
+        if(await checkKnockOut(opp.active, false)) { turnStart(); return; }
+    }
+    if(opp.deck.length > 0) opp.hand.push(opp.deck.pop());
+    render();
+
+    let attached = false;
+    const targets = [opp.active, ...opp.bench];
+    for(let t of targets) {
+        const cost = Object.values(t.attack.cost || {}).reduce((a,b)=>a+b, 0);
+        if(t.energies.length < cost) { t.energies.push(opp.energyType); attached = true; break; }
+    }
+    if(!attached) opp.active.energies.push(opp.energyType);
+    render(); await wait(800);
+
+    const basics = opp.hand.filter(c => c.category === 'Pokemon' && (c.stage === 'Basic' || !c.stage));
+    for(let b of basics) {
+        if(opp.bench.length < 3) {
+            opp.bench.push(b); opp.hand.splice(opp.hand.indexOf(b), 1);
+            render(); await wait(500);
+        }
+    }
+    
+    // AI攻撃
+    const atk = opp.active.attack;
+    const cost = Object.values(atk.cost || {}).reduce((a,b)=>a+b, 0);
+    
+    if(opp.active.energies.length >= cost && !opp.active.status.sleep) {
+        let dmg = atk.damage;
+        // プレイヤー側の防御スキル判定
+        if(myActive.status.immune) {
+            dmg = 0; alert("回避スキルでダメージ無効！");
+        } else if (myActive.status.defenseGamble) { // F@ckoff
+            alert("こちらのF@ckoff発動！コイン判定...");
+            let h=0; 
+            if(await tossCoin()) h++; if(await tossCoin()) h++; if(await tossCoin()) h++;
+            if(h >= 2) { dmg = 0; alert("防御成功！"); } else { alert("防御失敗..."); }
+            myActive.status.defenseGamble = false; // 消費
+        }
+
+        if(myActive.weakness && myActive.weakness === opp.active.type) dmg += 20;
+        if(myActive.ability && myActive.ability.effect === "reduce_20") dmg -= 20;
+        if(dmg < 0) dmg = 0;
+        
+        myActive.damage += dmg;
+        document.getElementById('my-active').classList.add('shaking');
+        alert(`相手の攻撃: ${atk.name}！ ${dmg}ダメージ！`);
+        
+        if(atk.effect === "self_dmg_20") {
+            opp.active.damage += 20;
+            if(await checkKnockOut(opp.active, false)) { turnStart(); return; }
+        }
+        render(); await wait(500);
+        document.getElementById('my-active').classList.remove('shaking');
+        if(await checkKnockOut(myActive, true)) return;
+    } else { await wait(500); }
+    turnStart();
+}
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+window.onload = init;
+</script>
+</body>
+</html>
